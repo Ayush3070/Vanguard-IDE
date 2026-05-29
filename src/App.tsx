@@ -31,7 +31,6 @@ export default function App() {
   const [tabs, setTabs] = useState<FileTab[]>([]);
   const [activeIndex, setActiveIndex] = useState<number>(-1);
 
-  // --- THEME COLOR DICTIONARY ---
   const isDark = theme === 'dark';
   const uiColors = {
     bg: isDark ? '#1e1e1e' : '#ffffff',
@@ -87,36 +86,39 @@ export default function App() {
     }
   };
 
-  // --- NEW: THE SAVE FUNCTION ---
   const handleSaveFile = async (currentCode: string) => {
     if (activeIndex < 0) return;
-    
     const activeFile = tabs[activeIndex];
     
     try {
       const response = await fetch('http://localhost:3000/api/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          filepath: activeFile.name, // Sending the relative path
-          content: currentCode
-        })
+        body: JSON.stringify({ filepath: activeFile.name, content: currentCode })
       });
-
       const data = await response.json();
       
       if (data.success) {
-        // Update the 'originalContent' so the dirty state (the little circle) disappears!
         setTabs(prev => {
           const newTabs = [...prev];
           newTabs[activeIndex].originalContent = currentCode;
           return newTabs;
         });
-        console.log("Saved to workspace:", data.path);
       }
     } catch (error) {
       console.error("Save failed:", error);
-      alert("Failed to save. Is the Vanguard server running?");
+    }
+  };
+
+  // --- NEW: THE AUTO-FIX INJECTOR ---
+  const handleApplyFix = (fixedCode: string) => {
+    if (activeIndex >= 0) {
+      setTabs(prev => {
+        const newTabs = [...prev];
+        // Instantly replace the editor's code with Gemini's fixed code
+        newTabs[activeIndex].content = fixedCode; 
+        return newTabs;
+      });
     }
   };
 
@@ -128,7 +130,6 @@ export default function App() {
       
       <Sidebar onMenuClick={setActiveMenu} activeMenu={activeMenu} />
       
-      {/* Dynamic Collapsible Panel */}
       <div style={{ 
         width: isPanelOpen ? '280px' : '0px', 
         backgroundColor: uiColors.panelBg, 
@@ -155,7 +156,11 @@ export default function App() {
         {activeMenu === 'shield' && (
           <>
             <h3 style={{ padding: '15px 10px', color: '#4fc1ff', fontSize: '12px', textTransform: 'uppercase' }}>Vanguard Security</h3>
-            <SecurityScanner currentCode={activeTab ? activeTab.content : ''} />
+            {/* NEW PROP PASSED TO SCANNER */}
+            <SecurityScanner 
+              currentCode={activeTab ? activeTab.content : ''} 
+              onApplyFix={handleApplyFix} 
+            />
           </>
         )}
 
@@ -169,7 +174,6 @@ export default function App() {
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
         
-        {/* The Tab Bar */}
         {tabs.length > 0 && (
           <div style={{ display: 'flex', backgroundColor: uiColors.tabBarBg, borderBottom: `1px solid ${uiColors.border}`, overflowX: 'auto' }}>
             {tabs.map((tab, i) => {
@@ -205,7 +209,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Editor Area */}
         <div style={{ flex: 1, backgroundColor: uiColors.bg }}>
           {activeTab ? (
             <CodeEditor 
@@ -213,7 +216,7 @@ export default function App() {
               language={activeTab.language} 
               theme={theme}
               onChange={handleEditorChange} 
-              onSave={handleSaveFile} // THE SAVE PROP IS CONNECTED HERE
+              onSave={handleSaveFile} 
             />
           ) : (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: uiColors.mutedText, fontSize: '24px' }}>

@@ -3,23 +3,26 @@ const express = require('express');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
-const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { OpenAI } = require('openai'); // We still use the OpenAI package!
 
 console.log("1. Imports successful...");
 
-// Initialize Gemini
-const apiKey = process.env.GEMINI_API_KEY;
+// Initialize Groq
+const apiKey = process.env.GROQ_API_KEY;
 console.log("2. API Key loaded:", apiKey ? "YES" : "NO");
 
-const genAI = new GoogleGenerativeAI(apiKey);
-const app = express();
+const groq = new OpenAI({
+    baseURL: "https://api.groq.com/openai/v1",
+    apiKey: apiKey,
+});
 
+const app = express();
 app.use(cors());
 app.use(express.json());
 
 const WORKSPACE_DIR = path.join(__dirname, 'vanguard_workspace');
 
-// --- ENDPOINT 1: THE REAL AI SECURITY SCANNER ---
+// --- ENDPOINT 1: THE AI SECURITY SCANNER ---
 app.post('/api/scan', async (req, res) => {
     const { code, language } = req.body;
     
@@ -27,11 +30,9 @@ app.post('/api/scan', async (req, res) => {
         return res.json({ status: 'safe', issues: ['ℹ️ Please enter code to scan.'] });
     }
 
-    console.log(`[Vanguard AI] Scanning ${language} code using Gemini...`);
+    console.log(`[Vanguard AI] Scanning ${language} code via Groq LPUs...`);
 
     try {
-        const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
-        
         const prompt = `
         You are Vanguard, an elite AI cybersecurity analyzer integrated into a developer's IDE. 
         Analyze the following ${language} code for vulnerabilities, bad practices, or security flaws.
@@ -42,29 +43,33 @@ app.post('/api/scan', async (req, res) => {
         3. The JSON must exactly match this structure:
            {
              "status": "danger" | "safe",
-             "issues": ["string array of issues"]
+             "issues": ["string array of issues"],
+             "fixedCode": "string containing the fully corrected and secure code"
            }
         4. If there are vulnerabilities, list them in the "issues" array, starting with emojis (🚨 CRITICAL, ⚠️ WARNING, ℹ️ INFO).
-        5. If the code is completely safe, return status: "safe" and issues: ["✅ No obvious vulnerabilities found by Vanguard AI."]
+        5. The "fixedCode" MUST contain the complete, working code with all vulnerabilities patched.
+        6. If the code is completely safe, return status: "safe", issues: ["✅ No obvious vulnerabilities found."], and fixedCode as an empty string "".
 
         Code to analyze:
         ${code}
         `;
 
-        const result = await model.generateContent(prompt);
-        let responseText = result.response.text();
-        
-        // Clean up markdown in case Gemini ignores instructions
-        responseText = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
-        
+        // Routing through Groq's high-speed servers using Meta's 70B model
+        const response = await groq.chat.completions.create({
+            model: "llama-3.3-70b-versatile", 
+            messages: [{ role: "user", content: prompt }],
+            response_format: { type: "json_object" }
+        });
+
+        const responseText = response.choices[0].message.content;
         const aiAnalysis = JSON.parse(responseText);
         res.json(aiAnalysis);
 
     } catch (error) {
-        console.error('[Vanguard Error] Gemini AI failed:', error);
+        console.error('[Vanguard Error] Groq AI Engine failed:', error);
         res.status(500).json({ 
             status: 'danger', 
-            issues: ['❌ Error: Vanguard AI core offline. Check terminal logs or API key.'] 
+            issues: ['❌ Error: Vanguard AI core offline. Check terminal logs.'] 
         });
     }
 });
@@ -90,10 +95,9 @@ console.log("3. Booting up server...");
 const PORT = 3000;
 const server = app.listen(PORT, () => {
     console.log(`🛡️ Vanguard Backend running on http://localhost:${PORT}`);
-    console.log(`🧠 AI Engine: Gemini 1.5 Flash Connected`);
+    console.log(`🧠 AI Engine: Groq Connected (Llama 3.3 70B)`);
 });
 
-// Error handler for port conflicts
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {
     console.error(`🚨 Error: Port ${PORT} is already in use!`);

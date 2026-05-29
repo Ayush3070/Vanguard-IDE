@@ -2,12 +2,14 @@ import { useState } from 'react';
 
 interface SecurityScannerProps {
   currentCode: string;
+  onApplyFix: (fixedCode: string) => void; // NEW PROP: Tells App.tsx to update the editor
 }
 
-export default function SecurityScanner({ currentCode }: SecurityScannerProps) {
+export default function SecurityScanner({ currentCode, onApplyFix }: SecurityScannerProps) {
   const [isScanning, setIsScanning] = useState(false);
   const [results, setResults] = useState<string[] | null>(null);
   const [status, setStatus] = useState<'safe' | 'danger' | null>(null);
+  const [fixedCode, setFixedCode] = useState<string | null>(null); // NEW STATE: Holds the AI's code
 
   const handleScan = async () => {
     if (!currentCode || currentCode.trim() === '') return;
@@ -15,27 +17,31 @@ export default function SecurityScanner({ currentCode }: SecurityScannerProps) {
     setIsScanning(true);
     setResults(null);
     setStatus(null);
+    setFixedCode(null);
 
     try {
-      // 1. Call your new Node.js server
       const response = await fetch('http://localhost:3000/api/scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           code: currentCode,
-          language: 'javascript' // You can make this dynamic later!
+          language: 'javascript' 
         }),
       });
 
       const data = await response.json();
       
-      // 2. Display the real results from the server
       setResults(data.issues);
       setStatus(data.status);
       
+      // Save the fixed code if Gemini provided it!
+      if (data.fixedCode) {
+        setFixedCode(data.fixedCode);
+      }
+      
     } catch (error) {
       console.error("Scan failed:", error);
-      setResults(['❌ Error: Could not connect to Vanguard AI server. Is it running?']);
+      setResults(['❌ Error: Could not connect to Vanguard AI server.']);
       setStatus('danger');
     } finally {
       setIsScanning(false);
@@ -75,6 +81,30 @@ export default function SecurityScanner({ currentCode }: SecurityScannerProps) {
                 {issue}
              </div>
           ))}
+
+          {/* THE NEW APPLY FIX BUTTON */}
+          {status === 'danger' && fixedCode && (
+            <button
+              onClick={() => onApplyFix(fixedCode)}
+              style={{
+                marginTop: '15px',
+                background: '#10b981', // Emerald green
+                color: 'white',
+                fontWeight: 'bold',
+                border: 'none',
+                padding: '8px 12px',
+                cursor: 'pointer',
+                width: '100%',
+                borderRadius: '4px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px'
+              }}
+            >
+              ✨ Apply AI Fix
+            </button>
+          )}
         </div>
       )}
     </div>
