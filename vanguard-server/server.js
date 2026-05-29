@@ -5,10 +5,15 @@ const fs = require('fs');
 const path = require('path');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 
-// 1. Initialize Vanguard's Core (Gemini)
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+console.log("1. Imports successful...");
 
+// Initialize Gemini
+const apiKey = process.env.GEMINI_API_KEY;
+console.log("2. API Key loaded:", apiKey ? "YES" : "NO");
+
+const genAI = new GoogleGenerativeAI(apiKey);
 const app = express();
+
 app.use(cors());
 app.use(express.json());
 
@@ -25,10 +30,8 @@ app.post('/api/scan', async (req, res) => {
     console.log(`[Vanguard AI] Scanning ${language} code using Gemini...`);
 
     try {
-        // We use the flash model because it is lightning fast for IDE integration
-        const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+        const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
         
-        // 2. The System Prompt - This forces the AI to behave like a security scanner
         const prompt = `
         You are Vanguard, an elite AI cybersecurity analyzer integrated into a developer's IDE. 
         Analyze the following ${language} code for vulnerabilities, bad practices, or security flaws.
@@ -48,14 +51,53 @@ app.post('/api/scan', async (req, res) => {
         ${code}
         `;
 
-        // 3. Send to Gemini
         const result = await model.generateContent(prompt);
         let responseText = result.response.text();
         
-                // 4. Clean up
+        // Clean up markdown in case Gemini ignores instructions
+        responseText = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
         
-            } catch (error) {
-                console.error('[Vanguard AI] Error during scan:', error);
-                res.status(500).json({ status: 'danger', issues: ['🚨 CRITICAL: Internal server error during scan.'] });
-            }
+        const aiAnalysis = JSON.parse(responseText);
+        res.json(aiAnalysis);
+
+    } catch (error) {
+        console.error('[Vanguard Error] Gemini AI failed:', error);
+        res.status(500).json({ 
+            status: 'danger', 
+            issues: ['❌ Error: Vanguard AI core offline. Check terminal logs or API key.'] 
         });
+    }
+});
+
+// --- ENDPOINT 2: FILE SAVING ---
+app.post('/api/save', (req, res) => {
+    const { filepath, content } = req.body;
+    const safePath = path.join(WORKSPACE_DIR, filepath.replace(/\.\./g, ''));
+
+    try {
+        fs.mkdirSync(path.dirname(safePath), { recursive: true });
+        fs.writeFileSync(safePath, content, 'utf8');
+        console.log(`[Vanguard] Saved file: ${safePath}`);
+        res.json({ success: true, path: safePath });
+    } catch (error) {
+        console.error('[Vanguard Error] Failed to save:', error);
+        res.status(500).json({ success: false, error: 'Failed to save file' });
+    }
+});
+
+// --- START THE SERVER ---
+console.log("3. Booting up server...");
+const PORT = 3000;
+const server = app.listen(PORT, () => {
+    console.log(`🛡️ Vanguard Backend running on http://localhost:${PORT}`);
+    console.log(`🧠 AI Engine: Gemini 1.5 Flash Connected`);
+});
+
+// Error handler for port conflicts
+server.on('error', (e) => {
+  if (e.code === 'EADDRINUSE') {
+    console.error(`🚨 Error: Port ${PORT} is already in use!`);
+  } else {
+    console.error(`🚨 Server Error:`, e);
+  }
+});
