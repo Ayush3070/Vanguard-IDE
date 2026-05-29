@@ -1,5 +1,7 @@
 # Vanguard IDE 🛡️
 
+_A browser-first cybersecurity IDE for writing code and scanning it for vulnerabilities in real time._
+
 **Vanguard IDE** is a web-based, AI-powered cybersecurity Integrated Development Environment built to help developers write code and scan it for vulnerabilities directly in the browser.
 
 It combines a modern Monaco-powered editor, a local workspace workflow, and a dedicated security scanning panel to create a fast feedback loop for secure coding. Instead of jumping between tools, you can open a folder, edit code, and inspect potential issues in one place.
@@ -134,4 +136,3 @@ http://localhost:5173
 ---
 
 <p align="center"><sub><strong>Made with ❤️, effort, and `TypeScript` by Ayush Mishra</strong></sub></p>
-
